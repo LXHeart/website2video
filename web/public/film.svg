@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="460" height="650" viewBox="0 0 460 650" fill="none">
+  <defs>
+    <linearGradient id="front">
+      <stop stop-color="#5231E5"/>
+      <stop offset=".28" stop-color="#8264F8"/>
+      <stop offset=".68" stop-color="#C1AAFF"/>
+      <stop offset="1" stop-color="#EEE8FF"/>
+    </linearGradient>
+    <linearGradient id="shine" x1="0" y1="0" x2="0.08" y2="1">
+      <stop stop-color="white" stop-opacity=".32"/>
+      <stop offset=".55" stop-color="#FC83BF" stop-opacity="0"/>
+      <stop offset="1" stop-color="#7250F4" stop-opacity=".24"/>
+    </linearGradient>
+    <linearGradient id="back">
+      <stop stop-color="#C9BAFA"/>
+      <stop offset=".3" stop-color="#9071F4"/>
+      <stop offset=".76" stop-color="#5939D3"/>
+      <stop offset="1" stop-color="#31188F"/>
+    </linearGradient>
+    <linearGradient id="tail">
+      <stop stop-color="#A697FA"/>
+      <stop offset=".45" stop-color="#DED1FF"/>
+      <stop offset="1" stop-color="#F4F1FF" stop-opacity="0"/>
+    </linearGradient>
+    <path id="arch" d="M-10 70C85 140 286 94 286 178V311C286 227 85 273 -10 203Z"/>
+    <path id="holes" d="M-10 70C85 140 286 94 286 178M286 178C286 257 88 260 88 351M88 351C88 435 305 420 432 501"/>
+  </defs>
+  <g transform="rotate(9 160 235)">
+    <path d="M286 178C286 257 88 260 88 351V484C88 393 286 390 286 311Z" fill="url(#back)"/>
+    <path d="M157 281V414M241 227V360" stroke="#E7E0FF" stroke-opacity=".25" stroke-width="2"/>
+    <use href="#arch" fill="url(#front)"/>
+    <use href="#arch" fill="url(#shine)"/>
+    <path d="M60 99V232M191 125V258M262 145V278" stroke="#F6F4FF" stroke-opacity=".68" stroke-width="2"/>
+    <path d="M114 150 148 176 114 191Z" fill="#FFF" fill-opacity=".84"/>
+    <path d="M88 351C88 435 305 420 432 501V634C305 553 88 568 88 484Z" fill="url(#tail)"/>
+    <path d="M130 399V532M235 432V565M353 466V599" stroke="#FBFAFF" stroke-width="2"/>
+    <g stroke="#F9F7FF" stroke-opacity=".8" stroke-width="6" stroke-dasharray="8 8">
+      <use href="#holes" y="10"/>
+      <use href="#holes" y="123"/>
+    </g>
+  </g>
+  <path d="M218 26Q220 46 238 48Q220 50 218 70Q216 50 198 48Q216 46 218 26" fill="#A991FA"/>
+  <circle cx="66" cy="344" r="7" fill="#F6A77D"/>
+</svg>
