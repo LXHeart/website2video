@@ -21,10 +21,10 @@ export function worker(db: Store, root: string, pipeline: Pipeline) {
     const { id, userId, url } = task
     const dir = join(root, id)
     try {
-      const { endpoint, model, apiKey, blacklist } = db.settings()
+      const { endpoint, model, apiKey, blacklist, whitelist } = db.settings()
       mkdirSync(dir, { recursive: true, mode: 0o700 })
       const job: Job = {
-        dir, url, blacklist, settings: { apiUrl: endpoint, model, apiKey },
+        dir, url, blacklist, whitelist, settings: { apiUrl: endpoint, model, apiKey },
         progress: text => db.run("UPDATE tasks SET progress=? WHERE id=? AND status IN ('analyzing','rendering')", text, id),
       }
       if (task.status === 'analyzing') {

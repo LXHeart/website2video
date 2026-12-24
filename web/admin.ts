@@ -9,7 +9,7 @@ interface Dashboard {
   users:User[]
   tasks:Task[]
   violations:{phone:string; url:string; reason:string; createdAt:string}[]
-  settings:{endpoint:string; model:string; contact:string; defaultQuota:number; blacklist:string[]; keySet:boolean}
+  settings:{endpoint:string; model:string; contact:string; defaultQuota:number; blacklist:string[]; whitelist:string[]; keySet:boolean}
 }
 const menu = ['数据概览','手机号管理','生成记录','违规记录','系统配置']
 const logo = '<a class="logo" href="/"><img src="/mark.svg" alt="">映页<span>管理后台</span></a>'
@@ -129,8 +129,10 @@ function settings() {
     <section class="box"><h2>使用与安全</h2>
       <label>新增手机号的默认次数<input type="number" required name="defaultQuota" min="1" max="10000" value="${s.defaultQuota}"></label>
       <label>管理员联系方式<input name="contact" maxlength="200" value="${esc(s.contact)}" placeholder="对外公开的联系信息"></label>
+      <label>网站白名单<textarea rows="4" name="whitelist" placeholder="每行一个域名或网址，如 www.example.com">${esc(s.whitelist.join('\n'))}</textarea></label>
+      <small>只匹配填写的主机名，整站生效。跳过地域、备案、内容分类和黑名单限制。跳转后的其他域名请另加一行。内网防护和手机号额度仍生效。</small>
       <label>域名黑名单<textarea rows="5" name="blacklist" placeholder="每行一个域名，如 example.com">${esc(s.blacklist.join('\n'))}</textarea></label>
-      <small>只允许符合审核要求的中国大陆公开网站。</small>
+      <small>白名单之外仅支持通过审核的中国大陆公开网站。</small>
     </section><button type="submit" class="primary">保存配置</button>
   </form>`
 }
@@ -150,6 +152,7 @@ function detail(task: Task) {
       ${a.evidence?.map(f=>`<p><b>${esc(f.feature)}</b><br>${esc(f.quote)}<br><small>${esc(a.sources[f.page])}</small></p>`).join('')||''}
       ${a.filing?`<p><b>页面备案标记</b>　${esc(a.filing)}</p>`:''}
       ${a.direction?`<p><b>创意依据</b>　${esc(a.direction)}</p>`:''}
+      ${a.whitelisted?'<p><b>网站准入</b>　管理员白名单</p>':''}
       <p><b>品牌色</b>　${esc(a.color)}</p>
       <p><b>资料来源</b><br>${a.sources.map(esc).join('<br>')}</p>
       <hr><h3>创意方案</h3>${a.creatives.map((c,i) => `<p><b>${task.choice===i?'✓ 已选　':''}${esc(c.title)}</b><br>${esc(c.idea)}</p>`).join('')}`:''}`)
@@ -223,6 +226,7 @@ function bindActions() {
       try {
         await api('admin/settings', {
           ...Object.fromEntries(fields),defaultQuota:Number(fields.get('defaultQuota')),
+          whitelist:String(fields.get('whitelist')).split(/\s+/).filter(Boolean),
           blacklist:String(fields.get('blacklist')).split(/\s+/).filter(Boolean)
         },'PATCH')
         form.reset()

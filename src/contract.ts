@@ -9,10 +9,10 @@ export interface Analysis {
   color: string; features: string[]; sources: string[]
   creatives: Creative[]
   evidence?: {feature:string; page:number; quote:string}[]
-  filing?:string; direction?:string
+  filing?:string; direction?:string; whitelisted?:boolean
 }
 export interface Job {
-  dir: string; url: string; settings: Settings; blacklist: string[]
+  dir: string; url: string; settings: Settings; blacklist: string[]; whitelist: string[]
   progress: (message: string) => void
 }
 export class Rejection extends Error {

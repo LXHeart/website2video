@@ -21,3 +21,14 @@ test('require product evidence to come from the cited source',()=>{
   assert.equal(checkEvidence([page],[{...claim,page:1}]),false)
   assert.equal(checkEvidence([page],[{...claim,quote:'百万用户'}]),false)
 })
+
+test('an exact site exception has priority over site rules, never over transport safety',()=>{
+  const whitelist=['www.gov.cn','www.example.cn']
+  assert.equal(siteURL('https://www.example.cn/product',['example.cn'],whitelist).hostname,'www.example.cn')
+  assert.equal(siteURL('https://www.gov.cn/',[],whitelist).hostname,'www.gov.cn')
+  assert.throws(()=>siteURL('https://other.example.cn/',['example.cn'],whitelist),Rejection)
+  assert.throws(()=>siteURL('https://www.example.cn:9999/',[],whitelist),Rejection)
+  assert.throws(()=>siteURL('http://127.0.0.1/',[],['127.0.0.1']),Rejection)
+  assert.throws(()=>checkAddress('192.168.0.5',false),Rejection)
+  assert.doesNotThrow(()=>checkAddress('8.8.8.8',false))
+})

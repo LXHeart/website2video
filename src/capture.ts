@@ -23,16 +23,18 @@ export function screen(text:string) {
 const icp = /[京津冀晋蒙辽吉黑沪苏浙皖闽赣鲁豫鄂湘粤桂琼渝川贵云藏陕甘青宁新蜀黔滇陇]ICP(?:备|证|許可证|许可证)?\d{5,}/i
 
 async function visit(browser:Browser,raw:string,job:Job,secondary=false) {
-  let url=siteURL(raw,job.blacklist)
+  let url=siteURL(raw,job.blacklist,job.whitelist)
   let doc
   for(let i=0;i<5;i++){
     if(secondary && url.hostname!==new URL(raw).hostname) throw new UserError('子页面跳转至其他网站')
-    doc=await download(url,{timeout:8000,limit:3_000_000})
+    doc=await download(url,{timeout:8000,limit:3_000_000,allowOverseas:job.whitelist.includes(url.hostname)})
     if (doc.status<300 || doc.status>=400 || !doc.location) break
-    url=siteURL(new URL(doc.location,url).href,job.blacklist)
+    url=siteURL(new URL(doc.location,url).href,job.blacklist,job.whitelist)
   }
   if (!doc || doc.status!==200 || !/text\/html/i.test(doc.type))
     throw new UserError('无法访问公开产品页面，请检查网址、登录限制或网站状态')
+  // Only the final document decides the exemption. Redirects are individually checked.
+  const trusted=job.whitelist.includes(url.hostname)
   const html=doc.body
   const context=await browser.newContext({viewport:{width:1440,height:810}, locale:'zh-CN',
     serviceWorkers:'block', acceptDownloads:false, reducedMotion:'reduce'})
@@ -51,7 +53,9 @@ async function visit(browser:Browser,raw:string,job:Job,secondary=false) {
         }
         if(req.method()!=='GET' || !['image','stylesheet','script','font','xhr','fetch'].includes(req.resourceType())
           || ++count>95 || bytes>22_000_000) return await route.abort()
-        const res=await download(siteURL(req.url(),job.blacklist),{limit:3_000_000,timeout:5000})
+        const asset=siteURL(req.url(),job.blacklist,job.whitelist)
+        const allowOverseas=trusted && (asset.origin===url.origin || ['image','stylesheet','script','font'].includes(req.resourceType()))
+        const res=await download(asset,{limit:3_000_000,timeout:5000,allowOverseas})
         bytes+=res.body.length
         if(res.status!==200 || bytes>25_000_000) return await route.abort()
         await route.fulfill({body:res.body,contentType:res.type, headers:{'access-control-allow-origin':'*'}})
@@ -76,17 +80,17 @@ async function visit(browser:Browser,raw:string,job:Job,secondary=false) {
         colors,links:Array.from(document.links).slice(0,200).map(a=>({url:a.href,label:a.textContent?.trim().slice(0,40)||''}))
       }
     })
-    screen(details.title+details.text)
-    if(details.text.trim().length<45 || /访问验证|安全验证|页面不存在|请完成验证/.test(details.title))
+    if(!trusted) screen(details.title+details.text)
+    if((!trusted && details.text.trim().length<45) || /访问验证|安全验证|页面不存在|请完成验证/.test(details.title))
       throw new UserError('未找到足够的公开产品内容，可能需要登录或验证')
     const filing=details.text.replace(/\s/g,'').match(icp)?.[0]
-    if(!secondary && !filing)
+    if(!trusted && !secondary && !filing)
       throw new Rejection('地域待核验','页面没有可识别的大陆 ICP 备案信息，暂不支持解析')
     const {links,text,...rest}=details
     const source:Source={...rest,filing,shots:[],url:url.origin+url.pathname,text:text.replace(/\s+/g,' ').slice(0,3500)}
     const candidates = links.map(l=>{
       try {
-        const u=siteURL(l.url,job.blacklist)
+        const u=siteURL(l.url,job.blacklist,job.whitelist)
         if(u.origin!==url.origin || u.pathname===url.pathname || /隐私|协议|条款|政策|声明|法律|登录|注册|下载|privacy|legal|policy|terms|logout|login|delete|sign|download|\.pdf/i.test(l.label+u.pathname))return
         const score=/功能|产品|特色|企业版|个人版|会员|feature|product|enterprise/i.test(l.label+u.pathname)?3:
           /解决方案|案例|服务|介绍|solution|case|about/i.test(l.label+u.pathname)?2:l.label && u.pathname.length>1?1:0
@@ -105,7 +109,7 @@ async function visit(browser:Browser,raw:string,job:Job,secondary=false) {
 }
 
 export async function capture(job:Job):Promise<Capture> {
-  siteURL(job.url,job.blacklist)
+  siteURL(job.url,job.blacklist,job.whitelist)
   const browser=await launch()
   const timer=setTimeout(()=>void browser.close(),48000)
   try {

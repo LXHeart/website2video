@@ -19,7 +19,7 @@ export function checkAddress(address:string, domestic:boolean) {
     throw new Rejection('地域限制','仅支持可以确认在中国大陆的站点')
 }
 
-export function siteURL(raw:string, blacklist:string[]) {
+export function siteURL(raw:string, blacklist:string[], whitelist:string[]=[]) {
   let url:URL
   try { url = new URL(raw) } catch { throw new UserError('请输入完整的网址') }
   const host = url.hostname.toLowerCase()
@@ -27,18 +27,19 @@ export function siteURL(raw:string, blacklist:string[]) {
       isIP(host) || host.includes(':') || host.endsWith('.') || !host.includes('.') ||
       /\.(?:localhost|internal|local|test|onion|invalid)$/.test(host))
     throw new Rejection('网络安全','仅允许访问标准端口的公开网站域名')
+  url.hash=''
+  if (whitelist.includes(host)) return url
   if (/(^|\.)(?:gov|mil)(\.|$)|\.政务$|\.xn--zfr164b$/.test(host))
     throw new Rejection('政务','不支持政务或军事网站')
   if (blacklist.some(item=>host===item || host.endsWith('.'+item)))
     throw new Rejection('黑名单','该域名已被管理员限制')
-  url.hash=''
   return url
 }
 
 // Validate the complete DNS answer and pin this connection to a checked address.
 // No automatic redirects, no ambient cookies, no inherited proxy credentials.
 export async function download(url:URL, opts:{
-  limit:number; timeout:number; model?:{key:string;body:string}
+  limit:number; timeout:number; allowOverseas?:boolean; model?:{key:string;body:string}
 }) {
   const {model,limit,timeout}=opts
   const local = !!model && process.env.ALLOW_LOCAL_MODEL==='1' &&
@@ -48,7 +49,7 @@ export async function download(url:URL, opts:{
   const addresses = local ? [{address:'127.0.0.1', family:4}] :
     await Promise.race([lookup(url.hostname,{all:true}), new Promise<never>((_,reject)=>
       signal.addEventListener('abort',()=>reject(new Error('DNS timeout')),{once:true}))])
-  if (!local) for (const {address} of addresses) checkAddress(address,!model)
+  if (!local) for (const {address} of addresses) checkAddress(address,!model && !opts.allowOverseas)
   const {address,family}=addresses.find(x=>x.family===4) ?? addresses[0]
   return await new Promise<{status:number;type:string;body:Buffer;location?:string}>((resolve,reject)=>{
     const request = url.protocol==='https:' ? https : http

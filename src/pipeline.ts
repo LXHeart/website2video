@@ -9,7 +9,7 @@ import {siteURL} from './network.js'
 
 export async function analyze(job:Job):Promise<Analysis> {
   job.progress('检查网站地址与公开页面')
-  siteURL(job.url,job.blacklist)
+  siteURL(job.url,job.blacklist,job.whitelist)
   const source=await capture(job)
   job.progress('审核页面并核实产品卖点')
   const plan={...await research(job,source),source}
@@ -28,7 +28,9 @@ export async function analyze(job:Job):Promise<Analysis> {
 
 export async function render(job:Job,analysis:Analysis,index:number) {
   const plan:Plan=JSON.parse(await readFile(join(job.dir,'plan.json'),'utf8'))
-  for(const url of [job.url,...analysis.sources])siteURL(url,job.blacklist)
+  for(const url of [job.url,...analysis.sources])siteURL(url,job.blacklist,job.whitelist)
+  if(analysis.whitelisted && !analysis.sources.every(url=>job.whitelist.includes(new URL(url).hostname)))
+    throw new UserError('该网站的白名单已撤销，请重新解析')
   let revision=''
   for(let attempt=0;attempt<2;attempt++) {
     job.progress(attempt?'根据检查结果修正画面':'编排六个镜头与宣传文案')

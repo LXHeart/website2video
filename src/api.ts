@@ -7,6 +7,7 @@ import serveStatic from '@fastify/static'
 import { z } from 'zod'
 import { store, taskSql, userSql, type User, type Task, type Config } from './db.js'
 import { chatEndpoint, testModel } from './model.js'
+import { siteURL } from './network.js'
 import { UserError } from './contract.js'
 import { worker, type Pipeline } from './api-queue.js'
 
@@ -17,6 +18,7 @@ const modelFields = z.object({
 }).partial().strict()
 const settingsPatch = modelFields.extend({
   defaultQuota: quota, contact: z.string().trim().max(200),
+  whitelist: z.array(z.string().trim().min(1).max(2000)).max(1000),
   blacklist: z.array(z.string().trim().max(253)).max(1000),
 }).partial().strict()
 const ok = { ok: true }
@@ -51,6 +53,18 @@ function normalizeHost(value: string) {
   if (!name.includes('.') || !/^[a-z0-9.-]+$/.test(name) || /[\s/?#:@\\]/.test(value))
     throw new HttpError(400, '黑名单请使用域名，例如 example.com')
   return name
+}
+
+function normalizeSite(value:string) {
+  const url=URL.parse(value.includes('://') ? value : 'https://'+value)
+  if(url && !value.includes('*') && !/[\s\\]/.test(value) &&
+      url.hostname.split('.').every(part=>/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(part))) {
+    try {
+      siteURL(url.href,[],[url.hostname])
+      return url.hostname
+    } catch {}
+  }
+  throw new HttpError(400,'网站白名单请填写有效的公网域名或网站地址，不允许通配符、IP 或非标准端口')
 }
 
 function modelConfig(prev:Config,patch:z.infer<typeof modelFields>) {
@@ -276,6 +290,7 @@ export function createApp(options: Options) {
     const patch = settingsPatch.parse(req.body)
     const prev = db.settings()
     const model=modelConfig(prev,patch)
+    if (patch.whitelist) patch.whitelist = [...new Set(patch.whitelist.map(normalizeSite))]
     if (patch.blacklist) patch.blacklist = [...new Set(patch.blacklist.map(normalizeHost))]
     db.save({ ...prev, ...patch, ...model })
     return ok

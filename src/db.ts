@@ -14,7 +14,7 @@ export interface Task {
 }
 export interface Config {
   endpoint: string; model: string; apiKey: string; defaultQuota: number
-  contact: string; blacklist: string[]
+  contact: string; blacklist: string[]; whitelist: string[]
 }
 
 export const taskSql = 'SELECT t.*, u.phone FROM tasks t JOIN users u ON u.id=t.userId'
@@ -82,12 +82,12 @@ export function store(dir: string) {
     const row = one<{ config: string }>('SELECT config FROM settings WHERE id=1')
     if (!row) return {
       endpoint: process.env.MODEL_API_URL || '', model: process.env.MODEL_NAME || '',
-      apiKey: process.env.MODEL_API_KEY || '', defaultQuota: 2, contact: '', blacklist: [],
+      apiKey: process.env.MODEL_API_KEY || '', defaultQuota: 2, contact: '', blacklist: [], whitelist: [],
     }
     const enc = Buffer.from(row.config, 'base64')
     const decipher = createDecipheriv('aes-256-gcm', secret, enc.subarray(0, 12))
     decipher.setAuthTag(enc.subarray(-16))
-    return JSON.parse(Buffer.concat([decipher.update(enc.subarray(12, -16)), decipher.final()]).toString())
+    return {whitelist: [], ...JSON.parse(Buffer.concat([decipher.update(enc.subarray(12, -16)), decipher.final()]).toString())}
   }
 
   function add(phone: string, total: number) {

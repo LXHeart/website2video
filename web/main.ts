@@ -17,7 +17,7 @@ let timer = 0
 helpButton.insertAdjacentHTML('afterbegin',icon('<circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 4.5 2.6Q12 12.5 12 14m0 2.8v.1"/>'))
 helpButton.onclick = () => showDialog('使用说明', `
   <p><b>1. 验证手机号</b><br>输入已开通使用权限的手机号。只核对白名单，无需短信验证码。</p>
-  <p><b>2. 解析网站</b><br>请提交有权使用的中国大陆公开产品网站。政务、社会舆论及违规内容不予处理，请勿提交带有登录信息的链接。</p>
+  <p><b>2. 解析网站</b><br>请提交有权使用的公开产品网站。默认仅支持通过审核的大陆站点，管理员可单独授权网站。请勿提交登录信息。</p>
   <p><b>3. 确认创意</b><br>可反复观看三个动态预览。确认其中一个后无法改选，生成成功扣除一次。若生成失败，预占次数会退回。</p>
   <p><b>4. 下载作品</b><br>可以下载视频、封面和宣传文案。请在开始下一次制作前保存好文件。</p>
   ${contact()}`)
@@ -81,7 +81,7 @@ function home(url = '') {
   const start = $<HTMLButtonElement>('#start')
   const error = $('#error')
   function refresh() {
-    $('.hint').textContent = account ? `剩余 ${account.remaining} 次 · 每次解析可选一个创意生成视频` : '仅支持中国大陆公开产品网站 · 需使用白名单手机号'
+    $('.hint').textContent = account ? `剩余 ${account.remaining} 次 · 每次解析可选一个创意生成视频` : '支持中国大陆产品网站及授权网站 · 需使用白名单手机号'
     if (account) {
       phone.value = account.phone
       phone.disabled = true
