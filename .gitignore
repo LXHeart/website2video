@@ -4,3 +4,8 @@ node_modules/
 __pycache__/
 .venv/
 .DS_Store
+dist/
+data/
+.env.*
+!.env.example
+*.log

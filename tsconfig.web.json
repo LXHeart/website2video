@@ -1,0 +1,8 @@
+{
+  "compilerOptions": {
+    "module":"ESNext","moduleResolution":"Bundler","target":"ES2022",
+    "lib":["DOM","DOM.Iterable","ES2022"],"types":["vite/client"],
+    "strict":true,"noEmit":true,"skipLibCheck":true
+  },
+  "include":["web/**/*.ts"]
+}
