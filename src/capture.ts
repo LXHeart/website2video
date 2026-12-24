@@ -61,7 +61,7 @@ async function visit(browser:Browser,raw:string,job:Job,secondary=false) {
         await route.fulfill({body:res.body,contentType:res.type, headers:{'access-control-allow-origin':'*'}})
       } catch { await route.abort().catch(()=>{}) }
     })
-    await page.goto(url.href,{timeout:12000,waitUntil:'domcontentloaded'})
+    await page.goto(url.href,{timeout:secondary?15000:30000,waitUntil:'domcontentloaded'})
     await page.waitForTimeout(850)
     await page.evaluate(()=>window.scrollTo(0,document.body.scrollHeight))
     await page.waitForTimeout(450)
@@ -102,7 +102,7 @@ async function visit(browser:Browser,raw:string,job:Job,secondary=false) {
       const y=await page.evaluate(y=>{window.scrollTo({top:y,behavior:'instant'});return window.scrollY},top)
       if(top && y<260) continue
       await page.waitForTimeout(320)
-      frames.push(await page.screenshot({type:'jpeg',quality:86,animations:'disabled'}))
+      frames.push(await page.screenshot({type:'jpeg',quality:86,animations:'disabled',timeout:15000}))
     }
     return {source,frames,links:[...new Set(candidates)].slice(0,2)}
   } finally { await context.close().catch(()=>{}) }
@@ -111,7 +111,7 @@ async function visit(browser:Browser,raw:string,job:Job,secondary=false) {
 export async function capture(job:Job):Promise<Capture> {
   siteURL(job.url,job.blacklist,job.whitelist)
   const browser=await launch()
-  const timer=setTimeout(()=>void browser.close(),48000)
+  const timer=setTimeout(()=>void browser.close(),90000)
   try {
     const main=await visit(browser,job.url,job)
     job.progress('提取品牌视觉与产品功能')
@@ -129,6 +129,7 @@ export async function capture(job:Job):Promise<Capture> {
     return {images,pages}
   } catch(e) {
     if(e instanceof Rejection || e instanceof UserError) throw e
+    console.error('Capture failed',e instanceof Error?e.name:'unknown')
     throw new UserError('网站加载失败，请检查网络、访问限制或网址后重试')
   } finally {clearTimeout(timer);await browser.close()}
 }

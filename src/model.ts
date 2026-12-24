@@ -21,7 +21,15 @@ export async function complete(settings:Settings,system:string,prompt:string,ima
   ]})
   let result
   try {
-    result=await download(new URL(chatEndpoint(apiUrl)),{timeout,limit:2_000_000,model:{key:apiKey,body}})
+    const send=(ms:number)=>download(new URL(chatEndpoint(apiUrl)),{timeout:ms,limit:2_000_000,model:{key:apiKey,body}})
+    const deadline=Date.now()+timeout
+    result=await send(timeout)
+    // Only retry explicit gateway failures within the original request budget.
+    if([502,503,504].includes(result.status) && deadline-Date.now()>20000){
+      console.warn('Model gateway retry',result.status)
+      await new Promise(resolve=>setTimeout(resolve,1000))
+      result=await send(Math.max(1,deadline-Date.now()))
+    }
   }catch(e){
     const code=(e as NodeJS.ErrnoException)?.code
     if(code==='ABORT_ERR'||code==='ETIMEDOUT')throw new UserError('模型响应超时，请稍后重试')
@@ -31,6 +39,7 @@ export async function complete(settings:Settings,system:string,prompt:string,ima
   const {status}=result
   // Never expose provider response bodies, request headers or credentials.
   if(status!==200){
+    console.warn('Model response status',status)
     const reason:Record<number,string>={
       400:'模型不接受当前请求，请检查模型名称和多图输入支持',
       401:'模型鉴权失败，请检查 API 密钥',403:'没有访问该模型的权限',

@@ -36,3 +36,11 @@ npm start
 - 后续部署沿用同一套构建步骤和非特权服务账号。用 systemd 设置 WorkingDirectory 为项目根目录，ExecStart 为 Node 24 的绝对路径加上 --env-file=.env dist/src/server.js。启用 Restart=on-failure，保证浏览器缓存归该账号所有，安装中文字体。应用仅监听回环地址。
 - HTTPS 反代设置 TRUST_PROXY=1、COOKIE_SECURE=1。Nginx 保留原 Host，使用真实连接地址覆盖 X-Forwarded-For，传递 X-Forwarded-Proto，允许 Range 请求，避免把 API 查询参数写入访问日志。正式服务使用全新的数据库与管理员密码，不上传本机测试数据。
 - 地区判断使用 @ip-location-db/geo-whois-asn-country-mmdb 离线库，含 Number Resource Organization (nro.net) 统计数据，按 CC BY 4.0 使用。需定期更新。IP 归属及网页自报的备案标记不能证明真实经营主体，无法替代人工核验。
+
+## 服务器渲染与故障处理
+
+Linux 默认启用 LEAN_RENDER=1。浏览器每秒从同一条动画时间轴取 8 个画面，FFmpeg 用 framerate 滤镜在相邻帧之间插值，按 24 fps 输出。成片保持 1920×1080。该模式需要 FFmpeg 的 tpad 和 framerate 滤镜，快速移动的文字可能有短暂重影。性能充裕的机器可设置 LEAN_RENDER=0，直接逐帧渲染成片到 30 fps。修改后重启进程生效。
+
+预览编码限时每条 90 秒，完整编码限时 420 秒。二者都是单阶段保护，整次生成还包括采集、模型、排队和用户选择。采集整体限时 90 秒。收到模型 HTTP 502、503、504 且单次请求预算剩余超过 20 秒时，等待一秒后在原预算内重试一次，供应商可能计费。鉴权错误直接返回。查看进程日志中的 Encode failed、Capture failed 或 Model response status 可区分阶段，日志不打印页面、原始响应或请求头。
+
+更新时先在独立目录构建并测试，核对当前无解析或合成中的任务。只同步 Git 跟踪的项目文件及匹配的构建结果，保留生产 .env、DATA_DIR 和依赖。切换前备份旧版代码和构建目录。服务恢复后检查首页、静态资源、未登录 API 和已保存作品。依赖锁文件有变化时需在新目录重新执行 npm ci。

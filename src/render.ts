@@ -5,7 +5,7 @@ import {readFile} from 'node:fs/promises'
 import {join} from 'node:path'
 import type {Browser} from 'playwright'
 import sharp from 'sharp'
-import type {Job,Creative} from './contract.js'
+import {UserError,type Job,type Creative} from './contract.js'
 import type {Scene} from './director.js'
 
 const tracks={
@@ -93,32 +93,45 @@ export async function keyframes(stage:Stage,dir:string) {
 export async function encode(job:Job,stage:Stage,track:Creative['music'],index?:number) {
   const short=index!==undefined
   const [file,length]=tracks[track]
-  const fps=short?15:30, seconds=short?4:length
+  // On slower hosts capturing a browser frame costs far more than encoding one.
+  // Sample the same CSS timeline at 8 Hz and interpolate intermediate frames in FFmpeg.
+  const lean=(process.env.LEAN_RENDER??(process.platform==='linux'?'1':'0'))==='1'
+  const fps=lean?8:short?15:30, seconds=short?4:length
   const target=join(job.dir,short?'preview-'+index+'.mp4':'video.mp4')
   const total=Math.round(fps*seconds)
+  const filters='scale=in_range=full:out_range=limited,format=yuv420p'+
+    (lean?',tpad=stop_mode=clone:stop=1,framerate=fps=24':'')
+  const started=Date.now()
+  const timeout=short?90000:420000
   const proc=spawn('ffmpeg',['-hide_banner','-loglevel','error','-y','-f','image2pipe','-framerate',String(fps),
     '-vcodec','mjpeg','-i','pipe:0','-i',join('assets/music',file),'-t',String(seconds),
-    '-vf','scale=in_range=full:out_range=limited,format=yuv420p','-c:v','libx264','-threads','3','-preset','veryfast',
+    '-filter_threads','2','-vf',filters,'-c:v','libx264','-threads','3','-preset',lean?'ultrafast':'veryfast',
     '-crf',short?'23':'18','-af','volume=-2dB,afade=t=in:d=0.12,afade=t=out:st='+(seconds-.55)+':d=0.55',
-    '-c:a','aac','-b:a','160k','-movflags','+faststart',target],{stdio:['pipe','ignore','ignore'],timeout:180000})
+    '-c:a','aac','-b:a','160k','-movflags','+faststart',target],{stdio:['pipe','ignore','ignore'],timeout,killSignal:'SIGKILL'})
   const finish=new Promise<number|null>(resolve=>{
     proc.on('error',()=>resolve(null))
     proc.on('close',resolve)
   })
   proc.stdin.on('error',()=>{})
+  let i=0
   try {
-    for(let i=0;i<total;i++){
-      if(!short && i%90===0) job.progress('合成高清画面与音乐 · '+Math.floor(i/total*100)+'%')
+    for(;i<total;i++){
+      if(!short && i%(fps*2)===0) job.progress('合成高清画面与音乐 · '+Math.floor(i/total*100)+'%')
       const data=await stage.frame(i/total*(short?1:6))
       if(proc.stdin.destroyed)throw new Error('FFmpeg exited early')
       if(!proc.stdin.write(data))await once(proc.stdin,'drain',{signal:AbortSignal.timeout(12000)})
     }
     proc.stdin.end()
     if(await finish!==0) throw new Error('FFmpeg encode failed')
+  } catch {
+    const elapsed=Date.now()-started
+    console.error('Encode failed',{preview:index,frames:i,total,elapsed,code:proc.exitCode,signal:proc.signalCode})
+    throw new UserError(elapsed>=timeout?'视频合成超时，次数已退回，请稍后重试':'视频合成失败，次数已退回，请稍后重试')
   } finally {if(proc.exitCode===null)proc.kill('SIGKILL')}
   const {stdout}=await promisify(execFile)('ffprobe',['-v','error','-of','json','-show_streams','-show_format',target],{timeout:5000})
   const {streams,format}=JSON.parse(stdout)
   if(!streams.some((s:any)=>s.codec_name==='h264' && s.width===(short?640:1920) && s.height===(short?360:1080))
+    || !streams.filter((s:any)=>s.codec_type==='video'||s.codec_type==='audio').every((s:any)=>Math.abs(Number(s.duration)-seconds)<.15)
     || !streams.some((s:any)=>s.codec_type==='audio') || !(Math.abs(Number(format.duration)-seconds)<.15))
     throw new Error('Invalid media output')
 }
