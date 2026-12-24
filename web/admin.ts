@@ -119,10 +119,12 @@ function settings() {
   return `<form id="settings">
     <section class="box"><h2>模型配置</h2>
       <label>接口地址<input type="url" name="endpoint" value="${esc(s.endpoint)}" maxlength="1000" placeholder="https://…/v1/chat/completions"></label>
-      <small>请填写完整的 Chat Completions 接口地址，不含密钥及查询参数。</small>
+      <small>支持服务根地址、以 /v1 结尾的基础地址或完整的 Chat Completions 地址。</small>
       <label>模型名称<input name="model" maxlength="200" value="${esc(s.model)}" placeholder="支持视觉理解及代码生成的模型"></label>
       <label>API 密钥<input type="password" autocomplete="new-password" name="apiKey" maxlength="4096" placeholder="${s.keySet?'已配置，留空不更新':'请输入模型 API 密钥'}"></label>
-      <small>更换接口时请重新输入密钥。</small>
+      <small>更换接口时请重新输入密钥。测试会调用一次模型识别两张色卡，不保存改动。</small>
+      <div class="probe"><button type="button" id="probe" class="outline">测试模型连接</button>
+        <span id="probe-result" role="status"></span></div>
     </section>
     <section class="box"><h2>使用与安全</h2>
       <label>新增手机号的默认次数<input type="number" required name="defaultQuota" min="1" max="10000" value="${s.defaultQuota}"></label>
@@ -198,11 +200,25 @@ function bindActions() {
   }
   if (tab===4) {
     const form = $<HTMLFormElement>('#settings')
-    const button = $<HTMLButtonElement>('#settings button')
+    const button = $<HTMLButtonElement>('#settings button[type=submit]')
+    const probe = $<HTMLButtonElement>('#probe')
+    const status = $('#probe-result')
+    form.oninput = () => { status.textContent='' }
+    probe.onclick = async () => {
+      if (!form.reportValidity()) return
+      const f = new FormData(form)
+      probe.disabled = button.disabled = true
+      status.textContent = '正在测试多图识别…'
+      try {
+        await api('admin/test-model',{endpoint:f.get('endpoint'),model:f.get('model'),apiKey:f.get('apiKey')})
+        status.textContent = '已连接，两张图片均识别正确'
+      } catch (err) { status.textContent=message(err) }
+      finally { probe.disabled = button.disabled = false }
+    }
     form.onsubmit = async event => {
       event.preventDefault()
       if (button.disabled) return
-      button.disabled = true
+      button.disabled = probe.disabled = true
       const fields = new FormData(form)
       try {
         await api('admin/settings', {
@@ -213,7 +229,7 @@ function bindActions() {
         await load()
         notify('配置已保存')
       } catch (err) { onError(err) }
-      finally { button.disabled = false }
+      finally { probe.disabled = button.disabled = false }
     }
   }
 }

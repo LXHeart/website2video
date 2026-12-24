@@ -1,7 +1,7 @@
 import {join} from 'node:path'
 import sharp from 'sharp'
 import {z} from 'zod'
-import {download} from './network.js'
+import {complete} from './model.js'
 import {screen,type Capture,type Source} from './capture.js'
 import {Rejection,UserError,type Job,type Analysis} from './contract.js'
 
@@ -42,22 +42,9 @@ from/to是合法CSS transform，0至1.5秒delay后入场，随后缓慢运动至
 勿让整屏小字成为主角。使用网站原本的语言，兼顾对比度、易读性。避免使用相同版式只替换文案。`
 
 async function ask<T>(job:Job,schema:z.ZodType<T>,prompt:string,data:unknown,images:Buffer[],validate?:(v:T)=>string|undefined) {
-  const {apiUrl,apiKey,model}=job.settings
-  if (!apiKey || !apiUrl || !model) throw new UserError('请联系管理员配置视觉模型接口后重试')
   let fix=''
   for(let attempt=0;attempt<2;attempt++){
-    const body=JSON.stringify({model,messages:[
-      {role:'system',content:instructions},
-      {role:'user',content:[{type:'text',text:prompt+fix+'\n资料：'+JSON.stringify(data)},
-        ...images.map(b=>({type:'image_url',image_url:{url:'data:image/jpeg;base64,'+b.toString('base64')}}))]}
-    ]})
-    let raw:string
-    try {
-      const result=await download(new URL(apiUrl),{timeout:85000,limit:2_000_000,model:{key:apiKey,body}})
-      if(result.status!==200) throw new Error()
-      raw=JSON.parse(result.body.toString()).choices[0].message.content
-      if(typeof raw!=='string')throw new Error()
-    }catch{throw new UserError('模型连接失败，请检查模型名称、视觉支持、接口地址和密钥')}
+    const raw=await complete(job.settings,instructions,prompt+fix+'\n资料：'+JSON.stringify(data),images)
     let value:unknown
     try {value=JSON.parse(raw.replace(/^\s*```(?:json)?\s*|\s*```\s*$/gi,''))}catch{}
     const refusal=deny.safeParse(value)

@@ -5,13 +5,17 @@ import { domainToASCII } from 'node:url'
 import Fastify, { type FastifyReply, type FastifyRequest } from 'fastify'
 import serveStatic from '@fastify/static'
 import { z } from 'zod'
-import { store, taskSql, userSql, type User, type Task } from './db.js'
+import { store, taskSql, userSql, type User, type Task, type Config } from './db.js'
+import { chatEndpoint, testModel } from './model.js'
+import { UserError } from './contract.js'
 import { worker, type Pipeline } from './api-queue.js'
 
 const phone = z.string().trim().regex(/^1[3-9]\d{9}$/, '请填写有效的 11 位手机号码')
 const quota = z.number().int().min(1).max(10000)
-const settingsPatch = z.object({
+const modelFields = z.object({
   endpoint: z.string().trim().max(1000), model: z.string().trim().max(200), apiKey: z.string().trim().max(4096),
+}).partial().strict()
+const settingsPatch = modelFields.extend({
   defaultQuota: quota, contact: z.string().trim().max(200),
   blacklist: z.array(z.string().trim().max(253)).max(1000),
 }).partial().strict()
@@ -47,6 +51,15 @@ function normalizeHost(value: string) {
   if (!name.includes('.') || !/^[a-z0-9.-]+$/.test(name) || /[\s/?#:@\\]/.test(value))
     throw new HttpError(400, '黑名单请使用域名，例如 example.com')
   return name
+}
+
+function modelConfig(prev:Config,patch:z.infer<typeof modelFields>) {
+  const endpoint=patch.endpoint??prev.endpoint
+  if(endpoint) checkEndpoint(endpoint)
+  const resolved=endpoint?chatEndpoint(endpoint):''
+  if(!patch.apiKey && prev.apiKey && resolved!==(prev.endpoint?chatEndpoint(prev.endpoint):''))
+    throw new HttpError(400,'切换接口请重新填写密钥')
+  return {endpoint:resolved,model:patch.model??prev.model,apiKey:patch.apiKey||prev.apiKey}
 }
 
 interface Options {
@@ -246,16 +259,25 @@ export function createApp(options: Options) {
     if (!result.changes) throw new HttpError(404, '手机号不存在')
     return ok
   })
+  app.post('/api/admin/test-model', async req => {
+    requireAdmin(req)
+    limit('model-test', 6)
+    const config=modelConfig(db.settings(),modelFields.parse(req.body))
+    try {
+      await testModel({apiUrl:config.endpoint,model:config.model,apiKey:config.apiKey})
+    } catch (err) {
+      if (err instanceof UserError) throw new HttpError(400,err.message)
+      throw err
+    }
+    return ok
+  })
   app.patch('/api/admin/settings', async req => {
     requireAdmin(req)
     const patch = settingsPatch.parse(req.body)
     const prev = db.settings()
-    if (!patch.apiKey && patch.endpoint !== undefined && patch.endpoint !== prev.endpoint && prev.apiKey)
-      throw new HttpError(400, '切换接口请重新填写密钥')
-    if (!patch.apiKey) delete patch.apiKey
-    if (patch.endpoint) checkEndpoint(patch.endpoint)
+    const model=modelConfig(prev,patch)
     if (patch.blacklist) patch.blacklist = [...new Set(patch.blacklist.map(normalizeHost))]
-    db.save({ ...prev, ...patch })
+    db.save({ ...prev, ...patch, ...model })
     return ok
   })
 
