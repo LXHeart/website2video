@@ -8,6 +8,8 @@ export interface Analysis {
   brand: string; product: string; audience: string; value: string
   color: string; features: string[]; sources: string[]
   creatives: Creative[]
+  evidence?: {feature:string; page:number; quote:string}[]
+  filing?:string; direction?:string
 }
 export interface Job {
   dir: string; url: string; settings: Settings; blacklist: string[]

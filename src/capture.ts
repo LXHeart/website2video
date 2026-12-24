@@ -7,12 +7,12 @@ import {Rejection,UserError,type Job} from './contract.js'
 
 export interface Source {
   url:string; title:string; description:string; text:string; colors:string[]
-  headings:string[]; buttons:string[]; fonts:string[]
+  headings:string[]; buttons:string[]; fonts:string[]; filing?:string; shots:number[]
 }
 export interface Capture {pages:Source[]; images:string[]}
 const deny = [
   ['博彩',/在线博彩|真人荷官|棋牌下注|投注送彩金|体育投注|网上赌场/i],
-  ['色情',/成人色情网|成人视频|裸聊交友|色情直播|成人视频/],
+  ['色情',/成人色情网|成人视频|裸聊交友|色情直播|色情网站/],
   ['政务或时政',/人民政府门户|政府信息公开|时政新闻|舆情监测|政治评论/],
   ['非法交易',/买卖银行卡|代开假发票|出售毒品|贩卖毒品/]
 ] as const
@@ -79,10 +79,11 @@ async function visit(browser:Browser,raw:string,job:Job,secondary=false) {
     screen(details.title+details.text)
     if(details.text.trim().length<45 || /访问验证|安全验证|页面不存在|请完成验证/.test(details.title))
       throw new UserError('未找到足够的公开产品内容，可能需要登录或验证')
-    if(!secondary && !icp.test(details.text.replace(/\s/g,'')))
+    const filing=details.text.replace(/\s/g,'').match(icp)?.[0]
+    if(!secondary && !filing)
       throw new Rejection('地域待核验','页面没有可识别的大陆 ICP 备案信息，暂不支持解析')
     const {links,text,...rest}=details
-    const source:Source={...rest,url:url.origin+url.pathname,text:text.replace(/\s+/g,' ').slice(0,3500)}
+    const source:Source={...rest,filing,shots:[],url:url.origin+url.pathname,text:text.replace(/\s+/g,' ').slice(0,3500)}
     const candidates = links.map(l=>{
       try {
         const u=siteURL(l.url,job.blacklist)
@@ -111,8 +112,10 @@ export async function capture(job:Job):Promise<Capture> {
     const main=await visit(browser,job.url,job)
     job.progress('提取品牌视觉与产品功能')
     const pages=[main.source], frames=main.frames
+    main.source.shots=main.frames.map((_,i)=>i)
     for(const detail of await Promise.allSettled(main.links.map(link=>visit(browser,link,job,true)))) {
       if(detail.status==='fulfilled'){
+        detail.value.source.shots=[frames.length]
         pages.push(detail.value.source)
         frames.push(...detail.value.frames)
       }else if(detail.reason instanceof Rejection) throw detail.reason

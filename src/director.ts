@@ -2,7 +2,7 @@ import {join} from 'node:path'
 import sharp from 'sharp'
 import {z} from 'zod'
 import {download} from './network.js'
-import {screen,type Capture} from './capture.js'
+import {screen,type Capture,type Source} from './capture.js'
 import {Rejection,UserError,type Job,type Analysis} from './contract.js'
 
 const line=z.string().trim().min(1).max(180)
@@ -77,29 +77,37 @@ export function slides(job:Job,source:Capture) {
 }
 function checkScenes(scenes:Scene[],count:number) {
   for (const s of scenes) {
-    if (!s.layers.some(l=>l.text?.trim()))return '每镜需有标题'
-    if(s.layers.some(l=>l.shot!=null && l.shot>=count))return '截屏索引必须存在'
+    if (!s.layers.some(l=>l.shot==null && l.text?.trim() && l.x>=0 && l.y>=0 && l.x+l.w<=1920 && l.y+l.h<=1080))return '每镜需有位于画面内的完整标题，标题图层不能同时标注shot'
+    if(s.layers.some(l=>l.shot!=null && (l.shot>=count || !!l.text)))return '截屏索引必须存在'
   }
 }
+export function checkEvidence(pages:Source[],facts:z.infer<typeof brief>['facts']) {
+  return facts.every(f=>{
+    const p=pages[f.page]
+    const quote=f.quote.replace(/\s/g,'')
+    return !!p && quote.length>=2 && [p.title,p.text,p.description,...p.headings,...p.buttons]
+      .some(field=>field.replace(/\s/g,'').includes(quote))
+  })
+}
+
 export async function research(job:Job,source:Capture) {
   const pictures=await slides(job,source)
   const info=await ask(job,brief,`产品研究。先审核是否为中国大陆公开产品网站，结合主体、备案、文案与业务判断。
 分析谁在什么场景下使用它，什么问题最迫切，产品如何解决，哪些视觉细节值得沿用。输出
 {"brand":"品牌","operator":"网站上可核实的境内经营主体或备案号","product":"一句话介绍","audience":"具体使用者",
 "value":"核心价值","color":"#六位十六进制","direction":"镜头和视觉策略","facts":[{"feature":"卖点","page":0,"quote":"原文短句"}]}。
-facts选1至5个，page从0计，quote逐字摘录同页原文，不要改写。无证据的卖点不写。`,source.pages,pictures,
-    ({facts})=>facts.some(f=>{
-      const p=source.pages[f.page]
-      return !p || f.quote.length<2 || ![p.title,p.text,p.description,...p.headings,...p.buttons].join(' ').replace(/\s/g,'').includes(f.quote.replace(/\s/g,''))
-    })?'逐字引用资料对应页面的短句，不使用截图上独有的文字':undefined)
+每页的shots是该页对应的截图序号，filing是页面所示的备案标记。facts选1至5个，page从0计，quote逐字摘录同页原文，不要改写。无证据的卖点不写。`,source.pages,pictures,
+    ({facts})=>checkEvidence(source.pages,facts)?undefined:'逐字引用资料对应页面的短句，不使用截图上独有的文字')
   job.progress('设计三种不同的叙事与动态构图')
   const {creatives}=await ask(job,variants,`创意提案。围绕资料构思三种不同受众切入点、叙事和画面表现。最契合产品的放首位。
 每个方案给出4秒代表性画面，三个方案必须明显不同，至少一个使用截图。返回
 {"creatives":[{"title":"创意标题","idea":"一句话说明叙事和推荐理由","music":"chill或upbeat或driving","preview":一镜}]}，正好3项。
 `+art,info,pictures,({creatives})=>new Set(creatives.map(c=>c.title)).size!==3?'三个标题不能相同':
+    !creatives.some(c=>c.preview.layers.some(l=>l.shot!=null))?'至少一个预览使用真实截图':
     checkScenes(creatives.map(c=>c.preview),pictures.length))
   const analysis:Analysis={
     brand:info.brand,product:info.product,audience:info.audience,value:info.value,color:info.color,
+    evidence:info.facts,filing:source.pages[0].filing,direction:info.direction,
     features:info.facts.map(f=>f.feature),sources:source.pages.map(p=>p.url),
     creatives:creatives.map(({preview,...c})=>c)
   }

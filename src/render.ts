@@ -1,7 +1,7 @@
 import {spawn,execFile} from 'node:child_process'
 import {promisify} from 'node:util'
 import {once} from 'node:events'
-import {readFile,writeFile} from 'node:fs/promises'
+import {readFile} from 'node:fs/promises'
 import {join} from 'node:path'
 import type {Browser} from 'playwright'
 import sharp from 'sharp'
@@ -99,7 +99,7 @@ export async function encode(job:Job,stage:Stage,track:Creative['music'],index?:
   const proc=spawn('ffmpeg',['-hide_banner','-loglevel','error','-y','-f','image2pipe','-framerate',String(fps),
     '-vcodec','mjpeg','-i','pipe:0','-i',join('assets/music',file),'-t',String(seconds),
     '-vf','scale=in_range=full:out_range=limited,format=yuv420p','-c:v','libx264','-threads','3','-preset','veryfast',
-    '-crf',short?'23':'18','-af','afade=t=in:d=0.12,afade=t=out:st='+(seconds-.55)+':d=0.55',
+    '-crf',short?'23':'18','-af','volume=-2dB,afade=t=in:d=0.12,afade=t=out:st='+(seconds-.55)+':d=0.55',
     '-c:a','aac','-b:a','160k','-movflags','+faststart',target],{stdio:['pipe','ignore','ignore'],timeout:180000})
   const finish=new Promise<number|null>(resolve=>{
     proc.on('error',()=>resolve(null))

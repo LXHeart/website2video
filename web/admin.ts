@@ -145,6 +145,9 @@ function detail(task: Task) {
       <p><b>目标用户</b>　${esc(a.audience)}</p>
       <p><b>核心价值</b>　${esc(a.value)}</p>
       <p><b>产品特点</b>　${a.features.map(esc).join(' · ')}</p>
+      ${a.evidence?.map(f=>`<p><b>${esc(f.feature)}</b><br>${esc(f.quote)}<br><small>${esc(a.sources[f.page])}</small></p>`).join('')||''}
+      ${a.filing?`<p><b>页面备案标记</b>　${esc(a.filing)}</p>`:''}
+      ${a.direction?`<p><b>创意依据</b>　${esc(a.direction)}</p>`:''}
       <p><b>品牌色</b>　${esc(a.color)}</p>
       <p><b>资料来源</b><br>${a.sources.map(esc).join('<br>')}</p>
       <hr><h3>创意方案</h3>${a.creatives.map((c,i) => `<p><b>${task.choice===i?'✓ 已选　':''}${esc(c.title)}</b><br>${esc(c.idea)}</p>`).join('')}`:''}`)
