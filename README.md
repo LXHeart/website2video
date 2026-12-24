@@ -1,5 +1,7 @@
 # Launch video exercise
 
+**映页** · [在线体验](https://video.cchelper.xyz/) · [测试步骤和交付说明](NOTES.md) · [成片抽帧与 AI 会话](evidence/README.md) · [运行说明](RUN.md)
+
 You built a product. Now it needs a launch video.
 
 **Your task:** build a fully deployed web application that takes a website URL and produces a 20–30-second launch video for that site, with motion and music, plus a short caption someone could post alongside it.
