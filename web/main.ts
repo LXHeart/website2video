@@ -168,17 +168,20 @@ function display(task: Task) {
           <dt>目标用户</dt><dd>${esc(a.audience)}</dd>
           <dt>产品价值</dt><dd>${esc(a.value)}</dd>
           <dt>核心功能</dt><dd>${a.features.map(esc).join(' · ')}</dd>
+          <dt>品牌主色</dt><dd><span id="swatch"></span>${esc(a.color)}</dd>
+          <dt>参考页面</dt><dd>${a.sources.map(esc).join('<br>')}</dd>
         </dl>
       </details>
       <div class="options">${a.creatives.map((c,i) => `
         <article>
           <video aria-label="${esc(c.title)} 预览" controls muted loop autoplay playsinline preload="auto" src="${file(task,'preview-'+i+'.mp4')}"></video>
           <aside>
-            <small>0${i+1}　/　${music[c.music]}</small>
+            <small>0${i+1}　/　${music[c.music]}${i===0?'<b>AI 推荐</b>':''}</small>
             <h2>${esc(c.title)}</h2><p>${esc(c.idea)}</p>
             <button class="primary" data-choice="${i}">选择此创意 ${arrow}</button>
           </aside>
         </article>`).join('')}</div>`)
+    if (/^#[0-9a-f]{6}$/i.test(a.color)) $('#swatch').style.backgroundColor = a.color
     main.querySelectorAll<HTMLButtonElement>('[data-choice]').forEach((button,i) => {
       button.onclick = () => {
         showDialog('确认生成视频？',`<p>已选择 <b>${esc(a.creatives[i]!.title)}</b>。</p>
@@ -222,7 +225,10 @@ function display(task: Task) {
       try { await navigator.clipboard.writeText(caption.textContent!); notify('文案已复制') }
       catch { notify('无法访问剪贴板，请选中文字手动复制。') }
     }
-    $('.again').onclick = () => home()
+    $('.again').onclick = () => {
+      if (account && account.remaining < 1) notify('使用次数已用完，请联系管理员增加次数。')
+      home()
+    }
   } else if (task.status === 'failed' || task.status === 'rejected') {
     screen('waiting',`
       <h1>${task.status==='rejected'?'网站未通过审核':'本次制作未完成'}</h1>
